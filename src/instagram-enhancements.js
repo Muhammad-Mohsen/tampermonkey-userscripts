@@ -13,11 +13,13 @@
 (function () {
 	'use strict';
 
+	// STYLES
 	function injectStyles() {
 		const style = document.createElement('style');
 		document.head.appendChild(style);
 		style.textContent = `
 			video { object-fit: contain !important; }
+
 			/* NATIVE CONTROLS */
 			::-webkit-media-controls-panel { padding-right: 40px; }
 			::-webkit-media-controls-timeline { padding-bottom: 24px }
@@ -31,7 +33,7 @@
 				background: none;
 			}
 			/* NATIVE CONTROLS (REELS) */
-			::-webkit-media-controls-timeline { padding-bottom: 28px; }
+			body.reels video::-webkit-media-controls-timeline { padding-bottom: 28px; }
 
 			/* VIDEO POST HEADER */
 			.feed-post-header {
@@ -98,12 +100,31 @@
 				}
 			}
 
+			body.stories button.download-button {
+				position: static;
+				width: 32px;
+				height: 32px;
+				background: none;
+				&::before {
+					margin-top: 5px;
+					scale: 1.3;
+				}
+
+				&.loading::before {
+					margin-top: 0;
+					scale: 1;
+				}
+			}
+			body.stories [data-visualcompletion="loading-state"], /* stories video loading indicator */
+			body.stories .video-marker { display: none; }
+
 			@keyframes spin {
 				to { transform: rotate(360deg); }
 			}
 		`;
 	}
 
+	// BEHAVIOR
 	function preventAutoplay() {
 		const originalPlay = HTMLMediaElement.prototype.play;
 
@@ -116,7 +137,6 @@
 			return originalPlay.apply(this, arguments);
 		};
 	}
-
 	function allowBackgroundPlay() {
 		// Override document.hidden to always be false
 		Object.defineProperty(document, 'hidden', {
@@ -131,12 +151,12 @@
 		});
 
 		// Stop visibilitychange events from firing
-		document.addEventListener('visibilitychange', function(event) {
+		document.addEventListener('visibilitychange', function (event) {
 			event.stopImmediatePropagation();
 		}, true); // The 'true' parameter ensures this runs during the capture phase
 	}
 
-	// downloading (thanks to Instagram Reels Premium Media Controller by Uygar)
+	// DOWNLOADING - thanks Instagram Reels Premium Media Controller by Uygar
 	async function downloadUrl(url, filename) {
 		try {
 			const res = await fetch(url, { credentials: 'omit' });
@@ -152,61 +172,6 @@
 			window.open(url, '_blank');
 		}
 	}
-
-	// video download
-	function shortcodeToMediaId(sc) {
-		const SC_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-
-		let id = 0n;
-		for (const ch of sc) {
-			const idx = SC_ALPHABET.indexOf(ch);
-			if (idx < 0) return null;
-			id = id * 64n + BigInt(idx);
-		}
-		return id.toString();
-	}
-	function findActiveShortcode(v) {
-		const m = location.pathname.match(/\/(reel|p|tv)\/([^/]+)/);
-		if (m) return m[2];
-
-		if (v) {
-			const cont = v.closest('article') || v.closest('div[role="dialog"]') || document;
-			const a = cont.querySelector('a[href*="/reel/"], a[href*="/p/"], a[href*="/tv/"]');
-			if (a) { const mm = (a.getAttribute('href') || '').match(/\/(reel|p|tv)\/([^/]+)/); if (mm) return mm[2]; }
-		}
-		return null;
-	}
-	async function downloadVideo(v) {
-		// Direct URL (if not MSE/blob, download directly)
-		const direct = v.currentSrc || v.src;
-		if (direct && !direct.startsWith('blob:')) { downloadUrl(direct, `reel_${Date.now()}.mp4`); return; }
-
-		// IG web API (logged in session required)
-		try {
-			const sc = findActiveShortcode(v);
-			if (!sc) throw new Error('shortcode yok');
-			const mediaId = shortcodeToMediaId(sc);
-
-			if (!mediaId) throw new Error('mediaId yok');
-			const res = await fetch(`https://www.instagram.com/api/v1/media/${mediaId}/info/`, {
-				headers: { 'X-IG-App-ID': '936619743392459' },
-				credentials: 'include'
-			});
-			if (!res.ok) throw new Error('API ' + res.status);
-			const data = await res.json();
-			const item = data.items && data.items[0];
-			const vv = item && (item.video_versions || (item.carousel_media && item.carousel_media[0] && item.carousel_media[0].video_versions));
-			const url = vv && vv[0] && vv[0].url;
-			if (!url) throw new Error('video_versions yok');
-			downloadUrl(url, `reel_${sc}.mp4`);
-		}
-		catch (e) {
-			console.warn('[IG Controller] reel download failed', e);
-			toast('This reel could not be downloaded directly (IG restriction / login required)');
-		}
-	}
-
-	// image download
 	function downloadImg(img) {
 		// Pick best resolution source from srcset
 		function pickBestImageSrc(img) {
@@ -225,8 +190,65 @@
 		const u = pickBestImageSrc(img);
 		if (u) downloadUrl(u, `instagram_${Date.now()}.jpg`);
 	}
+	async function downloadVideo(v) {
+		// Direct URL (if not MSE/blob, download directly)
+		const direct = v.currentSrc || v.src;
+		if (direct && !direct.startsWith('blob:')) { downloadUrl(direct, `reel_${Date.now()}.mp4`); return; }
 
-	// main update loop
+		// IG web API (logged in session required)
+		try {
+			const mediaId = getVideoId(v);
+			const res = await fetch(`https://www.instagram.com/api/v1/media/${mediaId}/info/`, {
+				headers: { 'X-IG-App-ID': '936619743392459' },
+				credentials: 'include'
+			});
+			if (!res.ok) throw new Error('API ' + res.status);
+			const data = await res.json();
+			const item = data.items && data.items[0];
+
+			let carousel = v.closest('article') || v.closest('div[role="dialog"]');
+			carousel = carousel.querySelector('[aria-current="step"]')?.parentElement;
+			const index = carousel ? [...carousel.children].indexOf(carousel.querySelector('[aria-current="step"]')) : 0;
+
+			const vv = item && (item.video_versions || (item.carousel_media && item.carousel_media[index] && item.carousel_media[index].video_versions));
+			const url = vv && vv[0] && vv[0].url;
+			if (!url) throw new Error('video_versions yok');
+			downloadUrl(url, `reel_${mediaId}.mp4`);
+		}
+		catch (e) {
+			console.warn('[IG Controller] reel download failed', e);
+			toast('This reel could not be downloaded directly (IG restriction / login required)');
+		}
+	}
+	function getVideoId(v) {
+		function shortcodeToMediaId(sc) {
+			const SC_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+			let id = 0n;
+			for (const ch of sc) {
+				const idx = SC_ALPHABET.indexOf(ch);
+				if (idx < 0) return null;
+				id = id * 64n + BigInt(idx);
+			}
+			return id.toString();
+		}
+
+		// stories have their mediaId in the url
+		const s = location.pathname.match(/\/(stories)\/([^/]+)\/([^/]+)/);
+		if (s) return s[3];
+
+		const m = location.pathname.match(/\/(reel|p|tv)\/([^/]+)/);
+		if (m) return shortcodeToMediaId(m[2]);
+
+		if (v) {
+			const cont = v.closest('article') || v.closest('div[role="dialog"]') || document;
+			const a = cont.querySelector('a[href*="/reel/"], a[href*="/p/"], a[href*="/tv/"]');
+			if (a) { const mm = (a.getAttribute('href') || '').match(/\/(reel|p|tv)\/([^/]+)/); if (mm) return shortcodeToMediaId(mm[2]); }
+		}
+		return null;
+	}
+
+	// UPDATE
 	function update() {
 		// LOCATION
 		document.body.classList.remove('stories', 'reels');
@@ -240,23 +262,10 @@
 			// controls
 			video.controls = true;
 
-			// feed header...lmao!!!!
-			if (!['/stories/', '/reels/'].some((path) => location.href.includes(path))) {
-				setTimeout(() => {
-					if (video.closest('[aria-modal="true"]')) return; // dialog
-
-					const article = video.closest('article');
-					const container = article.firstChild.firstChild;
-					const header = article.firstChild.firstChild.firstChild.firstChild;
-					header.classList.add('feed-post-header');
-					container.prepend(header);
-				});
-			}
+			// feed header
+			relocateVideoPostHeader(video);
 
 			// download button
-			const container = video.closest('a') || video.parentElement.parentElement;
-			container?.removeAttribute('href');
-
 			const downloadBtn = document.createElement('button');
 			downloadBtn.classList.add('download-button', 'video');
 			downloadBtn.addEventListener('click', () => {
@@ -264,7 +273,10 @@
 				downloadVideo(video).finally(() => downloadBtn.classList.remove('loading'));
 			});
 
-			container.appendChild(downloadBtn);
+			const container = getMediaContainer(video);
+
+			if (location.href.includes('/stories/')) container.insertAdjacentElement('beforebegin', downloadBtn);
+			else container.appendChild(downloadBtn);
 
 			const videoMarker = document.createElement('div');
 			videoMarker.classList.add('video-marker');
@@ -280,13 +292,15 @@
 			if (img.clientWidth < 400 || img.clientHeight < 400) return; // profile pictures + profile page thumbnails
 			if (img.parentElement.parentElement.parentElement.parentElement.querySelector('video')) return; // video thumbnails...good lord!!
 
-			const container = img.parentElement.parentElement;
-
 			// download button
 			const downloadBtn = document.createElement('button');
 			downloadBtn.classList.add('download-button');
 			downloadBtn.addEventListener('click', () => downloadImg(img));
-			container.appendChild(downloadBtn);
+
+			const container = getMediaContainer(img);
+
+			if (location.href.includes('/stories/')) container.insertAdjacentElement('beforebegin', downloadBtn);
+			else container.appendChild(downloadBtn);
 
 			// external button
 			if (img.closest('[aria-modal="true"]')) {
@@ -296,6 +310,39 @@
 				container.appendChild(externalBtn);
 			}
 		});
+	}
+	// move the header outside of the video box
+	function relocateVideoPostHeader(video) {
+		if (!location.href.match(/\/stories\/|\/reels\//)) {
+			setTimeout(() => {
+				if (video.closest('[aria-modal="true"]')) return; // dialog
+
+				const article = video.closest('article');
+				const container = article.firstChild.firstChild;
+				const header = article.firstChild.firstChild.firstChild.firstChild;
+				header.classList.add('feed-post-header');
+				container.prepend(header);
+			});
+		}
+	}
+	function getMediaContainer(media) {
+		function getStoryRoot(media) {
+			let container = media;
+			while (container && !container.querySelector('[aria-label="Menu"]')) container = container.parentElement;
+			return container;
+		}
+
+		let container = media.closest('a') || media.parentElement.parentElement; // a video will have an anchor...otherwise, parent of parent
+
+		if (location.href.includes('/stories/')) { // stories are pieces of shit
+			container = getStoryRoot(media);
+			container = container.querySelector('div:has(> div > [aria-label="Menu"]');
+		}
+		else {
+			container.removeAttribute('href'); // remove the href on the anchor (for videos)...since they cause navigation
+		}
+
+		return container;
 	}
 
 	const init = () => {
