@@ -156,7 +156,8 @@
 		}, true); // The 'true' parameter ensures this runs during the capture phase
 	}
 
-	// DOWNLOADING - thanks Instagram Reels Premium Media Controller by Uygar
+	// DOWNLOADING
+	// thanks Instagram Reels Premium Media Controller by Uygar
 	async function downloadUrl(url, filename) {
 		try {
 			const res = await fetch(url, { credentials: 'omit' });
@@ -289,7 +290,7 @@
 			img.setAttribute('enhanced', '');
 
 			// ignore...
-			if (img.clientWidth < 400 || img.clientHeight < 400) return; // profile pictures + profile page thumbnails
+			if (img.clientWidth < 420 && img.clientHeight < 420) return; // profile pictures + profile page thumbnails
 			if (img.parentElement.parentElement.parentElement.parentElement.querySelector('video')) return; // video thumbnails...good lord!!
 
 			// download button
