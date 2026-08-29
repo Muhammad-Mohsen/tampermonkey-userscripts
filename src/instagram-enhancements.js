@@ -50,7 +50,7 @@
 			/* disable the overlay play/pause button */
 			body.reels [role="presentation"] > [role="button"] { pointer-events: none; }
 			/* make room for tags button */
-			a:has([aria-label="Video player"] [aria-label="Tags"]) ::-webkit-media-controls-panel { padding-inline: 40px; }
+			:is([aria-modal="true"], a):has([aria-label="Video player"] [aria-label="Tags"]) ::-webkit-media-controls-panel { padding-inline: 40px; }
 
 			/* DOWNLOAD BUTTON + VIDEO MARKER */
 			button.download-button, .video-marker, button.external-button {
@@ -218,7 +218,6 @@
 		}
 		catch (e) {
 			console.warn('[IG Controller] reel download failed', e);
-			toast('This reel could not be downloaded directly (IG restriction / login required)');
 		}
 	}
 	function getVideoId(v) {
