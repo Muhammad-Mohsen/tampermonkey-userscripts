@@ -18,6 +18,11 @@
 		const style = document.createElement('style');
 		document.head.appendChild(style);
 		style.textContent = `
+			/* center the feed */
+            main > div > div.x1dr59a3.x13vifvy.x7vhb2i.x6bx242 { /* fuck this shit, man!! */
+            	position: absolute;
+            	inset: 0 0 auto auto;
+            }
 			video { object-fit: contain !important; }
 
 			/* NATIVE CONTROLS */
