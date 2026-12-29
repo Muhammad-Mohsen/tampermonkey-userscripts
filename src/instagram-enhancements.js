@@ -51,8 +51,9 @@
 			/* OVERLAY */
 			[aria-label="Video player"] { pointer-events: none; }
 			[aria-label="Video player"] [aria-label="Adjust volume"] { pointer-events: auto; }
-			body:not(.reels) [aria-label="Video player"] [role="presentation"] { display: none !important; }
-			/* disable the overlay play/pause button */
+			body:not(.reels) [aria-label="Video player"] [role="presentation"] { pointer-events: none !important; }
+			div:has(> div > svg[aria-label^="Audio"]) { pointer-events: auto; }
+            /* disable the overlay play/pause button */
 			body.reels [role="presentation"] > [role="button"] { pointer-events: none; }
 			/* make room for tags button */
 			:is([aria-modal="true"], a):has([aria-label="Video player"] [aria-label="Tags"]) ::-webkit-media-controls-panel { padding-inline: 40px; }
@@ -283,9 +284,9 @@
 			if (location.href.includes('/stories/')) container.insertAdjacentElement('beforebegin', downloadBtn);
 			else container.appendChild(downloadBtn);
 
-			const videoMarker = document.createElement('div');
-			videoMarker.classList.add('video-marker');
-			container.appendChild(videoMarker);
+			// const videoMarker = document.createElement('div');
+			// videoMarker.classList.add('video-marker');
+			// container.appendChild(videoMarker);
 		});
 
 		// IMAGES
